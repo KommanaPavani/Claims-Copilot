@@ -1,0 +1,10 @@
+# Add every new package here the moment you install it.
+# After day 1, run `pip freeze > requirements.lock.txt` to record exact versions.
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+pydantic
+psycopg[binary]
+google-genai
+groq

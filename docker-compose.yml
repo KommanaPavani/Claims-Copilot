@@ -1,0 +1,27 @@
+# Day 1: only the database runs in Docker.
+# Day 3: the backend service is added here.
+# Start with:  docker compose up -d db
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: claims-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-claims}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-claims_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-claims}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on the very first start (empty volume)
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-claims} -d ${POSTGRES_DB:-claims}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
