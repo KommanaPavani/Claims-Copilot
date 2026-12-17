@@ -1,6 +1,9 @@
-# Day 1: only the database runs in Docker.
-# Day 3: the backend service is added here.
-# Start with:  docker compose up -d db
+# Local development services.
+# Start everything:     docker compose up -d
+# Start one service:    docker compose up -d db
+#
+# Ports are bound to 127.0.0.1 so only your own laptop can reach them.
+# Backend, Celery worker, frontend and llama.cpp are added here later (day 3-4).
 
 services:
   db:
@@ -9,13 +12,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-claims}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-claims_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-claims}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Runs once, on the very first start (empty volume)
       - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-claims} -d ${POSTGRES_DB:-claims}"]
@@ -23,5 +25,36 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: claims-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # MinIO no longer publishes official images (minio/minio fails to pull).
+  # This is Chainguard's free build of the same MinIO server.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: claims-minio
+    restart: unless-stopped
+    user: "0:0"   # lets MinIO write to the Docker volume
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-claimsadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API (used by the backend)
+      - "127.0.0.1:9001:9001"   # web console (browse uploaded files)
+    volumes:
+      - miniodata:/data
+
 volumes:
   pgdata:
+  miniodata:

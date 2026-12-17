@@ -1,39 +1,50 @@
-# Health Insurance Claims Copilot
+# Enterprise Insurance Claims Intelligence and Fraud Detection Copilot
 
-An AI copilot that helps Indian health insurance claim adjusters process reimbursement claims: it reads hospital bills, checks coverage against policy clauses with citations, flags fraud, and keeps every claim within its settlement deadline (SLA).
+An AI-assisted **motor insurance** claims platform. Customers submit claims and documents; agents extract document data (OCR), verify policy coverage (RAG), check previous and duplicate claims, score fraud risk (XGBoost) and write reviewer summaries (fine-tuned Qwen2.5-1.5B). A deterministic decision engine auto-approves eligible claims up to ₹20,000; everything else goes to human reviewers. Approved claims go through a simulated payment.
 
-**Stack:** React · FastAPI · LangGraph · MCP · PostgreSQL + pgvector · XGBoost · Gemini / Groq · QLoRA fine-tuned small LLM · Docker · Azure VM
+**Core principle:** AI assists, machine learning identifies patterns, business rules enforce decisions, and authorized humans own exceptional and sensitive decisions.
+
+**Stack:** React · FastAPI · LangGraph · MCP · PostgreSQL + pgvector · MinIO · Redis + Celery · Tesseract · Sentence Transformers · XGBoost · Qwen2.5-1.5B (QLoRA) + llama.cpp · Docker Compose · Azure Ubuntu VM
 
 ## Folder structure
 
 ```
-backend/      FastAPI app, LangGraph workflow, MCP server, fraud model
-frontend/     React app (create on day 1 with: npm create vite@latest . -- --template react-ts)
-db/           Database schema (runs automatically on first start)
-data/         Policy PDFs and sample bill formats (no real patient data)
-scripts/      Helper scripts (API key test, data generator, seed script)
-notebooks/    Fraud model training and QLoRA fine-tuning notebooks
+backend/      FastAPI app, agents, LangGraph workflow, MCP servers, decision engine, payments
+frontend/     React app (create with: npm create vite@latest . -- --template react)
+db/           Database schema (runs automatically on first database start)
+data/         Policy PDFs and sample document formats (no real customer data)
+scripts/      Helper scripts (API key test, synthetic data generator, seed script)
+notebooks/    Fraud model training and QLoRA fine-tuning (Colab)
 ```
 
-## First-time setup
+## Local setup (Windows, PowerShell)
 
-1. Copy `.env.example` to `.env` and fill in your keys.
-2. Check the keys: `pip install google-genai groq python-dotenv` then `python scripts/test_keys.py`
-3. Start the database: `docker compose up -d db`
+1. Copy `.env.example` to `.env` and fill in keys and passwords.
+   Use the same database password in `POSTGRES_PASSWORD` and inside `DATABASE_URL`.
+2. Check the API keys: `pip install google-genai groq python-dotenv`, then `python scripts/test_keys.py`
+3. Start the services: `docker compose up -d` then `docker ps` (db, redis, minio should be Up)
 4. Start the backend:
    ```
    cd backend
-   python -m venv .venv
-   .venv\Scripts\activate        (Windows)   |   source .venv/bin/activate   (Mac/Linux)
+   py -3.12 -m venv .venv
+   .venv\Scripts\activate
    pip install -r requirements.txt
    uvicorn app.main:app --reload
    ```
-5. Open http://localhost:8000/health — you should see `"database": "ok"` and `"pgvector": true`.
+5. Open http://localhost:8000/health: database, redis and minio should all say `"ok"`.
+6. MinIO console (browse uploaded files): http://localhost:9001 (log in with MINIO_ROOT_USER / MINIO_ROOT_PASSWORD).
+
+Demo users (local only, password `Demo@1234`): customer@example.com, approver@example.com, manager@example.com, admin@example.com.
+
+## Deploying to Azure (later)
+
+Develop on laptops, push to GitHub, then on the Azure VM: `git pull` and `docker compose up -d --build`.
+Copy `.env` and the GGUF model to the VM with `scp` (never commit them). Keep database, Redis and MinIO ports private.
 
 ## Team rules
 
-- Never commit `.env` or real keys.
+- Never commit `.env`, keys or model files.
 - Add every package to `requirements.txt` / `package.json` as soon as you install it.
 - No hard-coded paths or `localhost` in code: read them from `.env`.
-- Python 3.11 everywhere.
+- Python 3.12 everywhere.
 - Work on a branch, open a pull request, get one review before merging.
