@@ -1,12 +1,25 @@
 # Add every new package here the moment you install it.
 # Once things work, run `pip freeze > requirements.lock.txt` to record exact versions.
+
+# API
 fastapi
 uvicorn[standard]
 python-multipart
 python-dotenv
 pydantic
+
+# Services
 psycopg[binary]
 redis
 minio
+
+# LLM APIs
 google-genai
 groq
+
+# Data and fraud model (xgboost-cpu = smaller CPU-only build, imported as `xgboost`)
+pandas
+numpy
+scikit-learn
+xgboost-cpu
+joblib

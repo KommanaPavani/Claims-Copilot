@@ -18,6 +18,8 @@ CREATE TABLE users (
     password_hash   TEXT NOT NULL,
     role            TEXT NOT NULL CHECK (role IN ('customer', 'approver', 'manager', 'admin')),
     approval_limit  NUMERIC(12, 2),            -- max claim amount this user may approve (approver/manager only)
+    date_of_birth       DATE,                  -- fraud feature: age of policyholder
+    address_changed_at  DATE,                  -- fraud feature: recent address change (NULL = never changed)
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -34,6 +36,7 @@ CREATE TABLE policies (
     vehicle_make      TEXT,
     vehicle_model     TEXT,
     vehicle_year      INT,
+    vehicle_category  TEXT CHECK (vehicle_category IN ('Sedan', 'Sport', 'Utility')),
     start_date        DATE NOT NULL,
     end_date          DATE NOT NULL,
     sum_insured       NUMERIC(12, 2) NOT NULL,  -- insured declared value (IDV)
@@ -72,6 +75,11 @@ CREATE TABLE claims (
     accident_location  TEXT,
     description        TEXT NOT NULL,
     claimed_amount     NUMERIC(12, 2) NOT NULL,
+    -- Fraud model inputs collected on the claim form
+    accident_area        TEXT CHECK (accident_area IN ('Urban', 'Rural')),
+    fault                TEXT CHECK (fault IN ('Policy Holder', 'Third Party')),
+    police_report_filed  BOOLEAN,
+    witness_present      BOOLEAN,
     status             TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN (
                            'Submitted', 'Processing', 'Awaiting documents', 'Pending review',
                            'Escalated', 'Approved', 'Rejected', 'Payment initiated', 'Paid', 'Closed')),

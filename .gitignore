@@ -15,6 +15,7 @@ frontend/dist/
 # Uploaded files and generated data
 uploads/
 data/generated/
+data/fraud/
 
 # Models (too big for Git; use Hugging Face Hub)
 models/
