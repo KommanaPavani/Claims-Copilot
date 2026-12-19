@@ -65,7 +65,7 @@ export default function AuditLog() {
                     <td className="small details-cell">{a.reason}</td>
                     <td className="small details-cell">
                       <Versions versions={a.versions} />
-                      {a.details && <details><summary className="muted">Details</summary><span className="mono">{JSON.stringify(a.details)}</span></details>}
+                      {a.details && a.details.model !== 'template' && <details><summary className="muted">Details</summary><span className="mono">{JSON.stringify(a.details)}</span></details>}
                     </td>
                   </tr>
                 ))}

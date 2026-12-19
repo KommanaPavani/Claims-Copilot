@@ -90,6 +90,12 @@ def main():
     os.environ["FRAUD_SERVICE_ENABLED"] = fraud_default
     if checked:
         print(f"\n{matched}/{checked} scenarios as expected.")
+    if not args.claim:  # the past claims of the demo data were loaded as finished; the API would do this within minutes too
+        from app import missing_checks
+        reload_settings()
+        added = sum(missing_checks.complete(claim_id) for claim_id in missing_checks.find(1000))
+        if added:
+            print(f"Policy check, duplicate check and summary added to {added} earlier claim(s).")
 
 
 if __name__ == "__main__":

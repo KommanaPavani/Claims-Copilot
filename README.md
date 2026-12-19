@@ -15,12 +15,13 @@ Customer submits claim + PDFs ──> MinIO
         │
         ▼  LangGraph workflow (Celery worker), every step is an MCP tool call
   Document agent ── reads text (PDF text layer, or Tesseract OCR for scans), checks evidence
-        │                 └─ documents missing? ──> "Awaiting documents", customer notified
+        │
         ├──> Policy agent (pgvector clause search: in force? covered? exclusions?)   ┐ in
         └──> Duplicates + history (same invoice, same file, same vehicle and date) ┘ parallel
         ▼
   Fraud agent (XGBoost score + main reasons) ──> Summary agent (Qwen / Gemini / template)
-        ▼
+        │                                              └─ documents missing? ──> "Awaiting documents", customer
+        ▼                                                 notified; all checks run again when they arrive
   Decision engine (plain Python rules): all 9 rules pass ──> auto-approve ──> simulated payment
                                         any rule fails   ──> human review (approver, or manager for
                                                              high value / high fraud risk)
@@ -37,7 +38,7 @@ The language model never approves, rejects or pays. The customer chatbot gets da
 - **Admins:** the only people who can add an account, a customer or a policy. They enter a policy's start date; the app sets the end date (one year), the policy number and the status, refuses overlapping policies for one vehicle, and starts a renewal the day after the old policy ends. Dates can be corrected with a reason; once the policy has a claim, a manager must agree. See [Accounts and policies](#accounts-and-policies).
 - **Customers:** upload progress and file check, document requests with a due date, a tracker that ends at a rejection with the reason, and a way to dispute the decision.
 - **Payments:** after a timeout the app looks for the receipt before it tries again, so a claim is never paid twice.
-- **Jobs:** background work is retried, lost jobs are restarted, and the Jobs page shows what failed.
+- **Jobs:** background work is retried, lost jobs are restarted, and the Jobs page shows what failed. A claim without a score, policy check, duplicate check or summary gets it within minutes; its status, decision and payment are never changed by that.
 
 ## Accounts and policies
 

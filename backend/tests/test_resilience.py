@@ -239,6 +239,55 @@ def test_every_claim_gets_a_score_and_a_level_that_agree(client, manager, db):
     assert all(c["fraud_risk"] and c["fraud_score"] is not None for c in listed)
 
 
+def test_missing_checks_are_added_without_changing_any_decision(client, login, db, scenarios):
+    """The past claims were loaded as finished: no policy check, no duplicate check, no summary."""
+    def unchanged():
+        return [db.execute(sql).fetchall() for sql in (
+            "SELECT id, status, status_since, assigned_to FROM claims ORDER BY id", "SELECT * FROM decisions ORDER BY id",
+            "SELECT * FROM payments ORDER BY id", "SELECT id, remaining_limit FROM policies ORDER BY id",
+            "SELECT claim_id, score FROM fraud_scores ORDER BY claim_id", "SELECT count(*) AS n FROM notifications")]
+    while maintenance.score_missing():
+        pass
+    before = unchanged()
+    assert maintenance.complete_checks() >= 12 and maintenance.complete_checks() == 0
+    assert unchanged() == before
+
+    rows = db.execute("SELECT c.id, c.claim_number, c.status, c.policy_id, c.created_at, p.verdict, p.coverage_limit, d.matches, s.summary, "
+                      "(SELECT reason_code FROM decisions x WHERE x.claim_id = c.id AND x.outcome = 'rejected' LIMIT 1) AS code "
+                      "FROM claims c LEFT JOIN policy_checks p ON p.claim_id = c.id LEFT JOIN duplicate_checks d ON d.claim_id = c.id "
+                      "LEFT JOIN claim_summaries s ON s.claim_id = c.id WHERE c.status NOT IN ('Submitted', 'Processing')").fetchall()
+    assert all(r["verdict"] and r["matches"] and r["summary"]["summary"] for r in rows)
+    past = [r for r in rows if r["created_at"] < min(x["created_at"] for x in rows if x["id"] == scenarios[1]["claim_id"])]
+    assert len(past) >= 12
+    for r in past:  # the check agrees with what a person decided at the time
+        assert r["verdict"] == ("not_covered" if r["code"] == "not_covered" else "covered"), r["claim_number"]
+    # A later claim copied this invoice: the genuine claim is not marked because of it
+    original = next(r for r in rows if r["claim_number"] == scenarios[5]["expected"]["duplicate_of_claim"])
+    assert original["matches"]["matches"] == []
+    # The cover shown is what was left when the claim was made, not what is left today
+    paid = db.execute("SELECT c.policy_id, p.amount, p.created_at FROM payments p JOIN claims c ON c.id = p.claim_id WHERE p.status = 'completed'").fetchall()
+    left = {p["id"]: p["remaining_limit"] for p in db.execute("SELECT id, remaining_limit FROM policies").fetchall()}
+    for r in past:
+        later = sum(p["amount"] for p in paid if p["policy_id"] == r["policy_id"] and p["created_at"] >= r["created_at"])
+        assert r["coverage_limit"] == left[r["policy_id"]] + later, r["claim_number"]
+
+
+def test_a_claim_waiting_for_documents_shows_its_checks(client, login, db):
+    policy, accident = new_policy(db), clock.today() - timedelta(days=4)
+    files = documents(policy, accident, 8200)
+    invoice = files.pop("repair_invoice")
+    claim_id = submit(client, login(policy["email"]), claim_form(policy, accident, 8200), files).json()["id"]
+    claim = detail(client, login, claim_id)
+    assert claim["claim"]["status"] == "Awaiting documents"
+    assert claim["policy_check"]["verdict"] == "covered" and claim["duplicate_check"]["is_clear"] and claim["fraud"]
+    assert claim["summary"]["summary"]["missing_information"] == ["Missing document: repair invoice"]
+    r = client.post(f"/api/claims/{claim_id}/documents", headers=login(policy["email"]), data={"doc_type": "repair_invoice"},
+                    files={"file": ("repair_invoice.pdf", invoice, "application/pdf")})
+    assert r.status_code == 201, r.text
+    claim = detail(client, login, claim_id)
+    assert claim["claim"]["status"] == "Paid" and claim["summary"]["summary"]["missing_information"] == []
+
+
 def test_documents_change_the_score(client, login, db):
     """The same claim form with an honest and with a doctored invoice."""
     honest = new_claim(client, login, new_policy(db), 18000, 8)["fraud"]

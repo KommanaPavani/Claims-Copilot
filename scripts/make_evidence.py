@@ -40,7 +40,7 @@ AREAS = [
     ("Policy version and endorsements on the loss date", "resilience", ["wording_valid", "version_of_that_day", "endorsement_counts"]),
     ("Document requests, disputes, reopening", "casework e2e", ["document_request", "dispute", "reopen"]),
     ("SLA, masked CSV export, audit history, reports", "casework flow separation", ["overdue", "audit", "reports"]),
-    ("Background jobs: retries, lost jobs", "resilience", ["job"]),
+    ("Background jobs: retries, lost jobs, missing checks", "resilience", ["job", "missing_checks", "waiting_for_documents"]),
 ]
 
 

@@ -46,7 +46,7 @@ export const FIELD_LABELS = {
 export const nice = k => (FIELD_LABELS[k] || k.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()))
 
 // The versions an action was based on, as short texts: "package_policy.pdf v2.0", "motor-xgb-2026-12-19"
-export const versionTexts = versions => ['policy_wording', 'fraud_model', 'summary_model'].map(k => versions?.[k]).filter(Boolean)
+export const versionTexts = versions => ['policy_wording', 'fraud_model', 'summary_model'].map(k => versions?.[k]).filter(v => v && v !== 'template')
   .map(v => (typeof v === 'object' ? `${v.title || v.document} v${v.version}` : String(v)))
 
 export const SCAN_LABELS = { clean: 'Checked, safe', not_scanned: 'uploaded before file checks existed' }

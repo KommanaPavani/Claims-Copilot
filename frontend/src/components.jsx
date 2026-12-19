@@ -65,6 +65,11 @@ export function PassFail({ passed }) {
   return <Badge tone="neutral">Not checked</Badge>
 }
 
+// A check that has no result yet. Finished or waiting claims get it from a background task (backend: missing_checks.py).
+export const NotYet = ({ status }) => (
+  <p className="muted">{['Submitted', 'Processing'].includes(status) ? 'The automatic checks are running.' : 'Not available yet. It is added automatically within a few minutes.'}</p>
+)
+
 export const Loading = ({ label = 'Loading…' }) => <div className="loading" role="status">{label}</div>
 
 export const ErrorBox = ({ error }) => (error ? <div className="alert alert-error" role="alert">{error}</div> : null)

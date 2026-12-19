@@ -1,12 +1,13 @@
 r"""
 LangGraph workflow: runs the agents in order for one claim.
 
-    start -> document --(documents missing)--> request_documents (+ first fraud score) -> END
-                      \--> policy ---\
-                      \--> duplicates -> fraud -> summary -> decide --(auto-approved)--> pay -> END
-                                                                     \--(human review)--> END
+    start -> document --> policy -----\
+                      \-> duplicates -> fraud -> summary --(documents missing)--> request_documents -> END
+                                                         \-> decide --(auto-approved)--> pay -> END
+                                                                   \--(human review)--> END
 
-Policy and duplicate checks run in parallel once the documents are read.
+Policy and duplicate checks run in parallel once the documents are read. They also run while documents are missing, so
+a reviewer sees what is known so far; everything is checked again when the documents arrive.
 Every step calls the MCP tools; a failed step is recorded and the claim continues, so the
 decision engine sees the gap and sends the claim to a person (it never approves on missing data).
 The graph "pauses for human review" by ending with the claim in Pending review / Escalated;
@@ -86,24 +87,6 @@ def after_start(state: ClaimState) -> str:
     return "end" if state.get("skip") else "document"
 
 
-def after_documents(state: ClaimState):
-    if state["evidence"]["missing_documents"]:
-        return "request_documents"
-    return ["policy", "duplicates"]  # run in parallel
-
-
-async def request_documents(state: ClaimState, config) -> dict:
-    tools = _tools(config)
-    result = await tools.call("claims_request_documents", claim_id=state["claim_id"],
-                              missing_documents=state["evidence"]["missing_documents"])
-    try:  # a first score from what is known now; it is calculated again when the documents arrive
-        fraud = await tools.call("fraud_score", claim_id=state["claim_id"])
-    except Exception as e:
-        return {"decision": {"outcome": "more_info_requested", **result}, "errors": {"fraud": str(e)},
-                "steps": ["request_documents"]}
-    return {"decision": {"outcome": "more_info_requested", **result}, "fraud": fraud, "steps": ["request_documents"]}
-
-
 async def check_policy(state: ClaimState, config) -> dict:
     try:
         return {"policy_check": await _tools(config).call("policy_verify", claim_id=state["claim_id"]),
@@ -137,6 +120,16 @@ async def write_summary(state: ClaimState, config) -> dict:
         return {"summary": result, "steps": ["summary"]}
     except Exception as e:  # a missing summary does not block the decision (the summary never decides)
         return {"summary": None, "steps": [f"summary (failed: {str(e)[:120]})"]}
+
+
+def after_summary(state: ClaimState) -> str:
+    return "request_documents" if state["evidence"]["missing_documents"] else "decide"
+
+
+async def request_documents(state: ClaimState, config) -> dict:
+    result = await _tools(config).call("claims_request_documents", claim_id=state["claim_id"],
+                                       missing_documents=state["evidence"]["missing_documents"])
+    return {"decision": {"outcome": "more_info_requested", **result}, "steps": ["request_documents"]}
 
 
 async def make_decision(state: ClaimState, config) -> dict:
@@ -181,20 +174,21 @@ def build_graph():
     g = StateGraph(ClaimState)
     g.add_node("start", _timed(start))
     g.add_node("document", _timed(read_documents))
-    g.add_node("request_documents", _timed(request_documents))
     g.add_node("policy", _timed(check_policy))
     g.add_node("duplicates", _timed(check_duplicates))
     g.add_node("fraud", _timed(score_fraud))
     g.add_node("summary", _timed(write_summary))
+    g.add_node("request_documents", _timed(request_documents))
     g.add_node("decide", _timed(make_decision))
     g.add_node("pay", _timed(pay))
     g.add_edge(START, "start")
     g.add_conditional_edges("start", after_start, {"end": END, "document": "document"})
-    g.add_conditional_edges("document", after_documents, ["request_documents", "policy", "duplicates"])
-    g.add_edge("request_documents", END)
+    g.add_edge("document", "policy")  # run in parallel
+    g.add_edge("document", "duplicates")
     g.add_edge(["policy", "duplicates"], "fraud")  # waits for both
     g.add_edge("fraud", "summary")
-    g.add_edge("summary", "decide")
+    g.add_conditional_edges("summary", after_summary, ["request_documents", "decide"])
+    g.add_edge("request_documents", END)
     g.add_conditional_edges("decide", after_decision, {"pay": "pay", "end": END})
     g.add_edge("pay", END)
     return g.compile()

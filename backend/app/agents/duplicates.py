@@ -39,6 +39,10 @@ def _norm_invoice(number: str | None) -> str | None:
     return re.sub(r"[^A-Z0-9]", "", number.upper()) if number else None
 
 
+# Decided claims are only checked afterwards, when the check is missing (missing_checks.py)
+DECIDED = ("Approved", "Payment initiated", "Paid", "Rejected")
+
+
 def match_key(match: dict) -> str:
     return f"{match['type']}:{match['claim_number']}"
 
@@ -151,6 +155,8 @@ def blocking_matches(conn: psycopg.Connection, claim_id: int) -> list[dict]:
 
 def check_duplicates(conn: psycopg.Connection, claim: dict, policy: dict, invoice_numbers: list[str]) -> dict:
     matches = find_matches(conn, claim, policy, invoice_numbers)
+    if claim["status"] in DECIDED:  # what was known then; a genuine claim is not marked because someone copied it later
+        matches = [m for m in matches if m["earlier"]]
     earlier = earlier_claims(conn, claim, policy)
     counts = conn.execute(
         """

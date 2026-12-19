@@ -1,7 +1,7 @@
 // Working on a case around the decision: who has it, possible duplicates, disputes and reopening. Every step needs a reason.
 import { useState } from 'react'
 import { api } from '../../api'
-import { Badge, Card, DefinitionList, ErrorBox, Field, useApi } from '../../components'
+import { Badge, Card, DefinitionList, ErrorBox, Field, NotYet, useApi } from '../../components'
 import { MATCH_STATUS, dateTime, inr } from '../../format'
 
 // Sends one action and keeps its error message and busy state
@@ -105,7 +105,7 @@ function Match({ claimId, match, canInvestigate, onDone }) {
 }
 
 export function Duplicates({ claim, check, isManager, onDone }) {
-  if (!check) return <Card title="Duplicates and history"><p className="muted">Not checked.</p></Card>
+  if (!check) return <Card title="Duplicates and history"><NotYet status={claim.status} /></Card>
   const m = check.matches || {}
   const matches = m.matches || []
   const clear = matches.every(x => x.review?.status === 'cleared')

@@ -37,6 +37,17 @@ def process_claim(self, claim_id: int, force: bool = False, job_id: int | None =
         raise self.retry(args=(claim_id, force, job_id), kwargs={}, countdown=e.seconds, exc=e)
 
 
+@celery_app.task(name="complete_checks")
+def complete_checks(claim_id: int) -> bool:
+    """One claim at a time, so a new claim never waits long behind older ones."""
+    from .missing_checks import complete, log
+    try:
+        return complete(claim_id)
+    except Exception as e:  # maintenance.py sends it again
+        log.warning("Could not add the missing checks to claim %s: %s", claim_id, e)
+        return False
+
+
 # Load the models when the worker starts, not on the first claim, and only in the process that runs claims.
 
 def _warm_up_in_background():

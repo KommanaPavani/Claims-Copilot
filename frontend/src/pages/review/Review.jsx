@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api'
 import { useAuth } from '../../auth'
-import { Badge, Card, DefinitionList, Due, ErrorBox, Field, Loading, PassFail, RiskBadge, StatusBadge, useApi } from '../../components'
+import { Badge, Card, DefinitionList, Due, ErrorBox, Field, Loading, NotYet, PassFail, RiskBadge, StatusBadge, useApi } from '../../components'
 import { DOC_LABELS, RULE_LABELS, date, dateTime, inr, nice, today, versionTexts } from '../../format'
 import { Assignment, Disputes, Duplicates } from './CaseWork'
 import { Clause } from './Clause'
@@ -10,14 +10,14 @@ import { DocumentFields, EarlierVersions } from './Evidence'
 
 const RULE_ORDER = Object.keys(RULE_LABELS)
 
-function Summary({ summary }) {
-  if (!summary) return <Card title="Claim summary"><p className="muted">No summary yet.</p></Card>
+function Summary({ summary, status }) {
+  if (!summary) return <Card title="Claim summary"><NotYet status={status} /></Card>
   const s = summary.summary
   const list = (title, items, tone) => items?.length > 0 && (
     <div className="sum-block"><h3>{title}</h3><ul className={tone}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
   )
   return (
-    <Card title="Claim summary" actions={<span className="muted small">Written by {summary.model === 'template' ? 'template (no AI model)' : summary.model}</span>}>
+    <Card title="Claim summary" actions={summary.model !== 'template' && <span className="muted small">Written by {summary.model}</span>}>
       <p className="lead">{s.summary}</p>
       <div className="grid-2 align-start">
         {list('Key facts', s.key_facts)}
@@ -55,8 +55,8 @@ function Rules({ decisions }) {
   )
 }
 
-function PolicyCheck({ check }) {
-  if (!check) return <Card title="Policy check"><p className="muted">Not checked.</p></Card>
+function PolicyCheck({ check, status }) {
+  if (!check) return <Card title="Policy check"><NotYet status={status} /></Card>
   const tone = { covered: 'good', not_covered: 'critical', unclear: 'warning' }[check.verdict]
   const ev = check.evidence || {}
   return (
@@ -66,7 +66,7 @@ function PolicyCheck({ check }) {
         check.wording_version && ['Wording on the loss date', `${ev.wording?.title || ev.wording?.document}, version ${check.wording_version}${check.loss_date ? ` (loss on ${date(check.loss_date)})` : ''}`],
         check.endorsements && ['Endorsements on that date', check.endorsements.length ? check.endorsements.map(e => `${e.code} since ${date(e.effective_from)}`).join(', ') : 'None'],
         ['Deductible', inr(check.deductible)],
-        ['Remaining cover', inr(check.coverage_limit)],
+        [['Approved', 'Payment initiated', 'Paid', 'Rejected'].includes(status) ? 'Cover left at that time' : 'Remaining cover', inr(check.coverage_limit)],
         check.exclusions?.length > 0 && ['Exclusions matched', check.exclusions.join(', ')],
       ]} />
       {ev.reasons?.length > 0 && <ul className="small">{ev.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
@@ -317,14 +317,14 @@ export default function Review() {
 
       <div className="review-grid">
         <div className="stack">
-          <Summary summary={data.summary} />
+          <Summary summary={data.summary} status={claim.status} />
           <Rules decisions={decisions} />
           <Card title={`Documents (${documents.length})`}>
             {documents.map(d => <DocumentFields key={d.id} doc={d} corrections={data.corrections} minConfidence={data.min_confidence} canEdit={canEdit} onSaved={refresh} />)}
             <EarlierVersions documents={data.documents.filter(d => d.superseded_by)} />
           </Card>
           <div className="grid-2 align-start">
-            <PolicyCheck check={data.policy_check} />
+            <PolicyCheck check={data.policy_check} status={claim.status} />
             <div className="stack">
               <Fraud fraud={data.fraud} />
               <Duplicates claim={claim} check={data.duplicate_check} isManager={isManager} onDone={refresh} />

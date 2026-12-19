@@ -10,7 +10,7 @@ const EDITABLE = {
   repair_estimate: ['estimate_number', 'estimate_date', 'total', 'vehicle_reg_no'],
   accident_report: ['accident_date', 'vehicle_reg_no', 'policy_number', 'fir_number'],
 }
-const INTERNAL = ['line_items', 'document_type', 'read_by', 'error', 'corrected_by']
+const INTERNAL = ['line_items', 'document_type', 'read_by', 'extracted_by', 'error', 'corrected_by']
 const MONEY = ['total', 'subtotal', 'gst']
 const show = (k, v) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : MONEY.includes(k) ? inr(v) : String(v))
 const percent = c => `${Math.round(c * 100)}%`
@@ -98,7 +98,7 @@ export function DocumentFields({ doc, corrections, minConfidence, canEdit, onSav
           <strong>{DOC_LABELS[doc.doc_type] || doc.doc_type}</strong> {doc.version > 1 && <span className="small">version {doc.version} </span>}
           <span className="muted small">{doc.file_name}</span>
           <div className="small muted">
-            {fields.read_by ? `Read by ${{ ocr: 'OCR (scanned)', reviewer: 'a reviewer' }[fields.read_by] || 'PDF text'}` : 'Not read'}
+            {fields.read_by ? `Read by ${{ ocr: 'OCR (scanned)', reviewer: 'a reviewer' }[fields.read_by] || 'PDF text'}` : doc.fields ? 'Values loaded with the claim' : 'Not read'}
             {doc.confidence != null && ` · average confidence ${percent(doc.confidence)}`}
             {fields.corrected_by && ` · corrected by ${fields.corrected_by}`}
             {` · ${fileSize(doc.size_bytes)} · ${SCAN_LABELS[doc.scan_status] || 'not scanned'}`}

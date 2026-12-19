@@ -133,6 +133,11 @@ def policy_verify(token: str, claim_id: int) -> dict:
         policy = _policy(conn, claim["policy_id"])
         lines = [item.get("description", "") for d in current_documents(conn, claim_id)
                  if d["doc_type"] == "repair_invoice" for item in d["fields"].get("line_items") or []]
+        if claim["status"] in duplicates_agent.DECIDED:  # checked afterwards: the cover that was left when the claim was made
+            paid = conn.execute("SELECT coalesce(sum(p.amount), 0) AS n FROM payments p JOIN claims c ON c.id = p.claim_id "
+                                "WHERE c.policy_id = %s AND p.status = 'completed' AND p.created_at >= %s",
+                                (policy["id"], claim["created_at"])).fetchone()["n"]
+            policy = {**policy, "remaining_limit": policy["remaining_limit"] + paid}
         result = policy_agent.check_policy(conn, claim, policy, lines)
         conn.execute(
             """

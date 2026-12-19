@@ -4,7 +4,8 @@ Housekeeping, every MAINTENANCE_MINUTES from a thread in the API.
 - claims and jobs that got lost (worker killed, Redis restarted) run again;
 - payments without an answer from the gateway: look up the receipt, then finish or retry with the same key;
 - document requests past their due date: one reminder to the customer, one note to the reviewer;
-- claims without a fraud score, or with a score of the earlier model, are scored by the current model.
+- claims without a fraud score, or with a score of the earlier model, are scored by the current model;
+- claims without a policy check, duplicate check or summary get them (missing_checks.py).
 """
 
 from __future__ import annotations
@@ -98,7 +99,16 @@ def score_missing() -> int:
     return done
 
 
-TASKS = (restart_lost_jobs, recover_payments, remind_overdue_documents, score_missing)
+def complete_checks() -> int:
+    """After score_missing, because the summary mentions the score."""
+    from . import missing_checks
+    claims = missing_checks.find(RESCORE_PER_RUN)
+    for claim_id in claims:
+        missing_checks.start(claim_id)
+    return len(claims)
+
+
+TASKS = (restart_lost_jobs, recover_payments, remind_overdue_documents, score_missing, complete_checks)
 
 
 def run_once() -> dict[str, int | str]:
