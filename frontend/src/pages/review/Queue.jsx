@@ -5,6 +5,7 @@ import { useAuth } from '../../auth'
 import { Badge, Card, Due, Empty, ErrorBox, Loading, RiskBadge, StatusBadge, useApi } from '../../components'
 import { date, dateTime, inr } from '../../format'
 import { ReviewerSelect } from './CaseWork'
+import DateChanges from './DateChanges'
 
 const VIEWS = [
   ['review', 'Waiting for review', c => ['Pending review', 'Escalated'].includes(c.status)],
@@ -80,6 +81,7 @@ export default function Queue() {
           <label className="check"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> Only claims assigned to me</label>
         )}
       </div>
+      {isManager && <DateChanges />}
       <div className="tabs tabs-line" role="tablist">
         {VIEWS.map(([key, label]) => (
           <button key={key} role="tab" aria-selected={view === key} className={view === key ? 'active' : ''} onClick={() => setView(key)}>

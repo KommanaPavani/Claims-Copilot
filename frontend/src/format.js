@@ -30,6 +30,7 @@ export const DOC_LABELS = {
 export const RULE_LABELS = {
   amount: 'Amount within auto-approve limit',
   policy_valid: 'Policy in force on accident date',
+  policy_timing: 'Policy entered before the accident',
   coverage: 'Damage covered by the policy',
   evidence: 'Documents complete and consistent',
   duplicates: 'No duplicate invoice or claim',
@@ -83,6 +84,8 @@ export const STATUS_TONE = {
   Rejected: 'critical',
   Closed: 'neutral',
 }
+
+export const POLICY_STATUS_TONE = { active: 'good', upcoming: 'info', expired: 'neutral', cancelled: 'critical' }
 
 export const ROLE_HOME = {
   customer: '/claims',

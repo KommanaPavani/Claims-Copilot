@@ -119,6 +119,8 @@ Add another insurer, with its first admin (the password is typed at a hidden pro
 docker compose exec backend python /srv/scripts/create_insurer.py northstar "Northstar Motor Insurance" admin@northstar.example "Nisha Varma"
 ```
 
+Customers cannot sign up. Log in as an admin and add staff, and customers with their policies, on the **Users** page; everyone chooses their own password at the first login.
+
 Open `https://<DOMAIN>/health`: every service should say `ok` and `policy_clauses` should be above 0.
 
 ### Demo data (optional)

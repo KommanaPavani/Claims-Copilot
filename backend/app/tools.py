@@ -17,7 +17,7 @@ from datetime import date, timedelta
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import clock, embeddings, payments, storage
+from . import clock, embeddings, payments, policies, storage
 from .agents import document as document_agent
 from .agents import duplicates as duplicates_agent
 from .agents import fraud_agent, policy as policy_agent
@@ -120,7 +120,8 @@ def policy_get(token: str, claim_id: int) -> dict:
     user = require_token_role(token, "customer", *REVIEWERS)
     with connect_as(user) as conn:
         claim = _claim(conn, claim_id, user)
-        return clean(_policy(conn, claim["policy_id"]))
+        policy = _policy(conn, claim["policy_id"])
+        return clean({**policy, "status": policies.status_on(policy)})
 
 
 def policy_verify(token: str, claim_id: int) -> dict:
@@ -224,7 +225,7 @@ def claims_my_overview(token: str) -> dict:
     if user.is_system:
         raise PermissionError("This tool is for customers")
     with connect_as(user) as conn:
-        policies = conn.execute(
+        own = conn.execute(
             "SELECT policy_number, policy_type, vehicle_reg_no, vehicle_make, vehicle_model, start_date, end_date, "
             "status, deductible, remaining_limit FROM policies WHERE customer_id = %s ORDER BY start_date DESC",
             (user.id,)).fetchall()
@@ -242,7 +243,7 @@ def claims_my_overview(token: str) -> dict:
                 FROM payments WHERE claim_id = c.id AND status = 'completed') pay ON TRUE
             WHERE c.customer_id = %s ORDER BY c.created_at DESC
             """, (user.id,)).fetchall()
-    return clean({"customer": user.full_name, "policies": policies, "claims": claims})
+    return clean({"customer": user.full_name, "policies": policies.with_status(own), "claims": claims})
 
 
 def claims_check_duplicates(token: str, claim_id: int) -> dict:

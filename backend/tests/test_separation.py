@@ -118,15 +118,12 @@ def test_files_are_stored_per_insurer(db):
     assert {k["code"] for k in keys} == {"demo", "northstar"} and all(k["code"] == k["folder"] for k in keys)
 
 
-def test_new_customers_choose_their_insurer(client, db):
-    codes = {i["code"] for i in client.get("/api/auth/insurers").json()}
-    assert codes == {"demo", "northstar"}
-    person = {"full_name": "New Person", "email": "new.person@example.com", "password": "Secret@12345"}
-    assert client.post("/api/auth/register", json=person).status_code == 422  # two insurers: the choice is needed
-    r = client.post("/api/auth/register", json={**person, "insurer": "northstar"})
-    assert r.status_code == 201
-    row = db.execute("SELECT t.code, u.role FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.email = %s", (person["email"],)).fetchone()
-    assert row == {"code": "northstar", "role": "customer"}
+def test_nobody_can_create_their_own_account(client, db):
+    person = {"full_name": "New Person", "email": "new.person@example.com", "password": "Secret@12345", "insurer": "northstar"}
+    assert client.post("/api/auth/register", json=person).status_code in (404, 405)
+    assert client.get("/api/auth/insurers").status_code in (404, 405)
+    assert client.post("/api/admin/users", json={**person, "role": "admin"}).status_code == 401  # not logged in
+    assert not db.execute("SELECT 1 FROM users WHERE email = %s", (person["email"],)).fetchone()
 
 
 def test_add_another_insurer(db):

@@ -7,7 +7,8 @@ const ACTIONS = ['', 'login', 'login_failed', 'registered', 'claim_submitted', '
   'workflow_failed', 'documents_requested', 'claim_approved', 'claim_rejected', 'claim_escalated', 'payment_completed',
   'payment_repeat_request', 'fields_corrected', 'reprocess_requested', 'user_created', 'user_updated', 'claim_assigned',
   'duplicate_reviewed', 'claim_disputed', 'dispute_declined', 'claim_reopened', 'decision_upheld', 'duplicate_submission',
-  'payment_unconfirmed', 'documents_overdue', 'fraud_score_unavailable', 'job_retried', 'claims_exported']
+  'payment_unconfirmed', 'documents_overdue', 'fraud_score_unavailable', 'job_retried', 'claims_exported', 'password_changed',
+  'policy_added', 'policy_dates_corrected', 'policy_dates_requested', 'policy_dates_declined']
 
 const text = v => (v === null || v === undefined || v === '' ? 'empty' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 

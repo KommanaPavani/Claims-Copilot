@@ -28,6 +28,8 @@ AREAS = [
     ("Main claim workflows (8 scenarios, approve, reject, late documents)", "flow e2e",
      ["scenario", "auto_approved", "suspicious", "rejects_with_reason", "customer submits", "approver approves", "rejected claim"]),
     ("Tenant and customer separation, sign-in, access rights", "separation flow", ["separation", "only_own", "role_limits", "customer_only", "from_token"]),
+    ("Customers and policies: only an admin adds them, safe dates, own password", "policies rules separation e2e",
+     ["policies", "a_policy_runs", "policy_status", "policy_entered", "their_own_account", "only an admin adds", "correction of dates"]),
     ("Fraud score 0 to 100 for every claim", "resilience flow rules", ["fraud_service", "every_claim_gets", "documents_change", "unavailable_service", "suspicious"]),
     ("Document reading, source, confidence, corrections", "casework rules e2e",
      ["show_their_source", "uncertain_values", "invoice_fields", "registration", "indian_amounts", "invoice_number_split", "round_trip", "evidence", "many_pdfs"]),

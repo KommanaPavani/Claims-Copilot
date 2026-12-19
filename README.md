@@ -21,7 +21,7 @@ Customer submits claim + PDFs ──> MinIO
         ▼
   Fraud agent (XGBoost score + main reasons) ──> Summary agent (Qwen / Gemini / template)
         ▼
-  Decision engine (plain Python rules): all 8 rules pass ──> auto-approve ──> simulated payment
+  Decision engine (plain Python rules): all 9 rules pass ──> auto-approve ──> simulated payment
                                         any rule fails   ──> human review (approver, or manager for
                                                              high value / high fraud risk)
 ```
@@ -34,9 +34,25 @@ The language model never approves, rejects or pays. The customer chatbot gets da
 - **Fraud score:** 0 to 100 for every claim with Low, Medium or High and the main reasons; 30 or more goes to review. See [docs/FRAUD_MODEL.md](docs/FRAUD_MODEL.md).
 - **Policy wording:** the clauses valid on the loss date, with document, version, page and the customer's endorsements.
 - **Managers:** assign, transfer and bulk-move claims with a reason; mark a possible duplicate as cleared, confirmed or waiting for evidence (no payment until it is cleared); reopen a disputed claim without losing the earlier decision or receipt; see overdue claims and export a CSV with masked personal data.
+- **Admins:** the only people who can add an account, a customer or a policy. They enter a policy's start date; the app sets the end date (one year), the policy number and the status, refuses overlapping policies for one vehicle, and starts a renewal the day after the old policy ends. Dates can be corrected with a reason; once the policy has a claim, a manager must agree. See [Accounts and policies](#accounts-and-policies).
 - **Customers:** upload progress and file check, document requests with a due date, a tracker that ends at a rejection with the reason, and a way to dispute the decision.
 - **Payments:** after a timeout the app looks for the receipt before it tries again, so a claim is never paid twice.
 - **Jobs:** background work is retried, lost jobs are restarted, and the Jobs page shows what failed.
+
+## Accounts and policies
+
+There is no sign-up. The login page only logs in; an admin adds staff, and customers together with their first policy (**Users** page). Everyone chooses their own password at the first login, and nothing else opens before that.
+
+| | Admin | Manager | Approver | Customer |
+|---|---|---|---|---|
+| Add customers and policies, correct dates | yes | no | no | no |
+| Agree to new dates when a policy has a claim | no | yes | no | no |
+| Approve and pay claims | no | yes | yes, up to a limit | no |
+| Submit claims | no | no | no | yes |
+
+So nobody can both create a policy and approve a claim on it. PostgreSQL enforces the same rule (`db/migrations/004_admin_policies.sql`).
+
+A policy is active, upcoming or expired by its dates, worked out each time it is shown. If a policy was entered, or its dates were changed, on or after the day of the accident, the claim always goes to a person (rule "Policy entered before the accident").
 
 ## Services
 
@@ -60,7 +76,7 @@ backend/tests/      pytest: unit tests and integration tests (own test database)
 frontend/           React (Vite) app for customers, approvers, managers and admins; e2e/ Playwright test
 db/                 Database schema and migrations (applied automatically when the API starts)
 data/policies/      Sample policy wordings (PDF) for the RAG search
-scripts/            Seed data, scenario runner, policy ingestion, fraud dataset and training, new insurer, password reset,
+scripts/            Seed data, scenario runner, policy wording, fraud dataset and training, new insurer, password reset,
                     test runner, quality measurements and evidence report
 notebooks/          QLoRA fine-tuning of the summary model (Colab)
 docs/               Azure deployment guide, fraud model, test evidence

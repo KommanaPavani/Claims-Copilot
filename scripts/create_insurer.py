@@ -4,8 +4,8 @@ separate from every other insurer's: the API and the database's row-level securi
 
     python scripts/create_insurer.py northstar "Northstar Motor Insurance" admin@northstar.example "Nisha Varma"
 
-The password is typed at a hidden prompt, never passed on the command line. The new admin then creates the other
-accounts on the Users page; customers choose the insurer when they register.
+The password is typed at a hidden prompt, never passed on the command line. The new admin then adds the other staff
+and the customers with their policies on the Users page. Nobody can create an account alone.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def create(conn, code: str, name: str, email: str, full_name: str, password: str
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("code", help="short code, for example northstar")
-    parser.add_argument("name", help="name customers see")
+    parser.add_argument("name", help="name of the company")
     parser.add_argument("email", help="email of the first admin")
     parser.add_argument("full_name", help="name of the first admin")
     args = parser.parse_args()

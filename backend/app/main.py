@@ -25,7 +25,7 @@ from . import maintenance, migrate, storage
 from .config import settings
 from .jobs import warm_up
 from .mcp_server import mcp
-from .routers import assist, auth, casework, claims, misc
+from .routers import assist, auth, casework, claims, misc, policies
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("claims")
@@ -76,7 +76,7 @@ app = FastAPI(title="Motor Claims Copilot API", version="1.0", lifespan=lifespan
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
 
-for r in (auth.router, claims.router, casework.router, misc.router, assist.router):
+for r in (auth.router, claims.router, casework.router, policies.router, misc.router, assist.router):
     app.include_router(r, prefix="/api")
 app.mount("/mcp", mcp_app)
 

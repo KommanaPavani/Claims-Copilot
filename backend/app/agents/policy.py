@@ -2,6 +2,7 @@
 Policy Verification Agent: is the policy in force, and is this damage covered?
 
 - Policy in force: plain date check (accident date inside the policy period, policy not cancelled).
+- Timing: a policy entered (or with dates changed) on or after the accident date is always checked by a person.
 - Version: only the wording and the endorsements valid on the LOSS DATE are used, never simply the newest ones.
 - Coverage: rules over the claim text (exclusions such as wear and tear or water damage to the engine,
   liability-only policies), with the matching policy clauses found by RAG as evidence.
@@ -18,6 +19,7 @@ from datetime import date
 
 import psycopg
 
+from .. import policies
 from ..embeddings import embed, to_pgvector
 
 # Exclusion patterns found in the claim description or the invoice lines -> what to search for
@@ -98,7 +100,13 @@ def check_policy(conn: psycopg.Connection, claim: dict, policy: dict, invoice_li
     active = policy["status"] != "cancelled" and policy["start_date"] <= accident <= policy["end_date"]
     result = {"policy_active": active, "covered": None, "verdict": "unclear", "exclusions": [],
               "deductible": float(policy["deductible"]), "coverage_limit": float(policy["remaining_limit"]),
-              "evidence": [], "reasons": [], "wording": None, "endorsements": endorsements_on(conn, policy["id"], accident)}
+              "evidence": [], "reasons": [], "wording": None, "endorsements": endorsements_on(conn, policy["id"], accident),
+              "entered_after_accident": None}
+    entered = policies.entered_after(policy, accident)
+    if entered:  # cover bought or changed after a crash: never approved automatically (decision rule policy_timing)
+        result["entered_after_accident"] = entered
+        result["reasons"].append(f"The policy or its dates were entered on {entered:%d/%m/%Y}, not before the accident on "
+                                 f"{accident:%d/%m/%Y}. A person must check it.")
     codes = [e["code"] for e in result["endorsements"]]
     documents = documents_on(conn, policy["policy_type"], accident, policy["tenant_id"], codes)
     wording = next((d for d in documents if d["kind"] == "wording" and d["policy_type"] == policy["policy_type"]),

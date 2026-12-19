@@ -22,9 +22,9 @@ def new_policy(db, started_days_ago: int = 300, endorsement_days_ago: int | None
                       "RETURNING id, full_name, email", (f"Asha Testcase{n}", f"asha{n}@example.com")).fetchone()
     policy = db.execute(
         "INSERT INTO policies (policy_number, customer_id, policy_type, vehicle_reg_no, vehicle_make, vehicle_model, vehicle_year, "
-        "vehicle_category, start_date, end_date, sum_insured, deductible, remaining_limit, status) VALUES (%s, %s, 'comprehensive', %s, "
-        "'Hyundai', 'i20 Asta', 2022, 'Sedan', %s, %s, 700000, 2000, 700000, 'active') RETURNING *",
-        (f"MOT-{start.year}-9{n:05d}", user["id"], f"TS11KL{n:04d}", start, start + timedelta(days=364))).fetchone()
+        "vehicle_category, start_date, end_date, sum_insured, deductible, remaining_limit, status, created_at) VALUES (%s, %s, "
+        "'comprehensive', %s, 'Hyundai', 'i20 Asta', 2022, 'Sedan', %s, %s, 700000, 2000, 700000, 'active', %s) RETURNING *",
+        (f"MOT-{start.year}-9{n:05d}", user["id"], f"TS11KL{n:04d}", start, start + timedelta(days=364), start)).fetchone()
     if endorsement_days_ago is not None:
         db.execute("INSERT INTO policy_endorsements (policy_id, code, effective_from) VALUES (%s, 'ENG-PROTECT', %s)",
                    (policy["id"], clock.today() - timedelta(days=endorsement_days_ago)))

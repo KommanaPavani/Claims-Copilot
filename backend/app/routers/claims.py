@@ -5,7 +5,7 @@ Who can do what (design, section Decision engine and roles):
 - customer: submit claims, upload documents, see only their own claims (no internal fraud notes)
 - approver: review assigned claims, correct extracted data, request documents, approve up to their limit
 - manager: escalated, high-value and suspicious claims, approve up to their limit (more in casework.py)
-- admin: no claim decisions or payments
+- admin: no claim decisions or payments; adds customers and their policies (policies.py)
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import clock, payments, storage
+from .. import clock, payments, policies, storage
 from ..agents.document import DOC_LABELS, READABLE_TYPES, normalise_value, nothing_read, render_page
 from ..agents.duplicates import latest_reviews, match_key
 from ..auth import REVIEWERS, User, current_user, require_roles
@@ -116,16 +116,8 @@ def _already_submitted(conn: psycopg.Connection, user: User, key: str | None, po
 
 
 # ---------------------------------------------------------------------------
-# Customer: policies, submit, upload
+# Customer: submit, upload
 # ---------------------------------------------------------------------------
-
-@router.get("/policies")
-def my_policies(user: User = Depends(require_roles("customer")), conn: psycopg.Connection = Depends(get_db)):
-    rows = conn.execute("SELECT id, policy_number, policy_type, vehicle_reg_no, vehicle_make, vehicle_model, "
-                        "vehicle_year, start_date, end_date, status, sum_insured, deductible, remaining_limit "
-                        "FROM policies WHERE customer_id = %s ORDER BY status, start_date DESC", (user.id,)).fetchall()
-    return clean(rows)
-
 
 @router.post("/claims", status_code=201)
 def submit_claim(  # not async: it waits for a database lock, which must not block the server's event loop
@@ -321,6 +313,7 @@ def claim_detail(claim_id: int, user: User = Depends(current_user), conn: psycop
                            "WHERE claim_id = %s AND status = 'open'", (claim_id,)).fetchone()
     disputes = conn.execute("SELECT reason, claim_status, status, response, created_at, resolved_at FROM claim_disputes "
                             "WHERE claim_id = %s ORDER BY id", (claim_id,)).fetchall()
+    policy["status"] = policies.status_on(policy)
     policy_out = {k: policy[k] for k in ("policy_number", "policy_type", "vehicle_reg_no", "vehicle_make", "vehicle_model",
                                          "vehicle_year", "start_date", "end_date", "status", "sum_insured", "deductible",
                                          "remaining_limit")}

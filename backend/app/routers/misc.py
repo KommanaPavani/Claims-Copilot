@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import date
 
 import psycopg
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -22,6 +23,7 @@ from ..db import get_db
 from ..events import audit, clean
 from ..jobs import create_job, start_job
 from ..sla import due_at_sql
+from .policies import PolicyIn, add_policy
 
 router = APIRouter()
 
@@ -179,9 +181,11 @@ class UserIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=100)
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     role: str
-    password: str = Field(min_length=8, max_length=100)
+    password: str = Field(min_length=8, max_length=72)  # temporary: the person must replace it at the first login
     approval_limit: float | None = Field(default=None, ge=0)
     phone: str | None = None
+    date_of_birth: date | None = None
+    policy: PolicyIn | None = None  # needed for a customer, so nobody is left without a policy by mistake
 
 
 class UserPatch(BaseModel):
@@ -192,24 +196,32 @@ class UserPatch(BaseModel):
 
 @router.get("/admin/users", tags=["admin"])
 def list_users(user: User = Depends(require_roles("admin")), conn: psycopg.Connection = Depends(get_db)):
-    return clean(conn.execute("SELECT id, full_name, email, phone, role, approval_limit, is_active, created_at "
-                              "FROM users ORDER BY id").fetchall())
+    return clean(conn.execute(
+        "SELECT u.id, u.full_name, u.email, u.phone, u.role, u.approval_limit, u.is_active, u.created_at, u.must_change_password, "
+        "count(p.id) AS policies, count(p.id) FILTER (WHERE p.status <> 'cancelled' AND %s BETWEEN p.start_date AND p.end_date) "
+        "AS active_policies FROM users u LEFT JOIN policies p ON p.customer_id = u.id GROUP BY u.id ORDER BY u.id",
+        (clock.today(),)).fetchall())
 
 
 @router.post("/admin/users", tags=["admin"], status_code=201)
 def create_user(body: UserIn, user: User = Depends(require_roles("admin")), conn: psycopg.Connection = Depends(get_db)):
+    """The only way to get an account. A customer and the first policy are saved together, or neither."""
     if body.role not in ROLES:
         raise HTTPException(422, f"Role must be one of {', '.join(ROLES)}")
+    if (body.role == "customer") != (body.policy is not None):
+        raise HTTPException(422, "A customer needs a policy" if body.role == "customer" else "Only a customer has a policy")
     limit = body.approval_limit if body.role in ("approver", "manager") else None
     try:
         row = conn.execute(
-            "INSERT INTO users (full_name, email, phone, password_hash, role, approval_limit, tenant_id) "
-            "VALUES (%s, %s, %s, crypt(%s, gen_salt('bf')), %s, %s, %s) RETURNING id",
-            (body.full_name, body.email.lower(), body.phone, body.password, body.role, limit, user.tenant_id)).fetchone()
+            "INSERT INTO users (full_name, email, phone, password_hash, role, approval_limit, date_of_birth, tenant_id, must_change_password) "
+            "VALUES (%s, %s, %s, crypt(%s, gen_salt('bf')), %s, %s, %s, %s, TRUE) RETURNING id",
+            (body.full_name.strip(), body.email.strip().lower(), body.phone, body.password, body.role, limit, body.date_of_birth,
+             user.tenant_id)).fetchone()
     except psycopg.errors.UniqueViolation as e:
         raise HTTPException(409, "An account with this email already exists") from e
     audit(conn, user.email, user.id, "user_created", "user", row["id"], after={"role": body.role, "approval_limit": limit})
-    return {"id": row["id"]}
+    policy = add_policy(conn, row["id"], body.policy, user) if body.policy else None
+    return {"id": row["id"], "policy": policy}
 
 
 @router.patch("/admin/users/{user_id}", tags=["admin"])

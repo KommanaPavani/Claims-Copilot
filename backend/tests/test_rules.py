@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
 
-from app import payments
+from app import payments, policies
 from app.agents import document
 from app.decision_engine import DecisionInput, decide
 
@@ -47,6 +47,7 @@ def test_all_rules_pass_auto_approves():
     ({"fraud": {**LOW_FRAUD, "missing_inputs": ["repair invoice"]}}, ["availability"]),  # incomplete check: review
     ({"duplicates": {**CLEAR, "flagged_claims": [{"claim_number": "CLM-1", "flags": ["confirmed duplicate"]}]}}, ["history"]),
     ({"reopened": True}, ["reopened"]),
+    ({"policy_check": {**GOOD_POLICY, "entered_after_accident": "2026-12-19"}}, ["policy_timing"]),  # cover bought after a crash
 ])
 def test_any_failing_rule_sends_to_human_review(overrides, failed):
     d = decide(make_input(**overrides))
@@ -68,6 +69,32 @@ def test_unavailable_service_fails_only_availability():
 def test_engine_never_rejects():
     d = decide(make_input(claimed_amount=10**7, policy_check=None, evidence=None, duplicates=None, fraud=None))
     assert d.outcome == "human_review"
+
+
+# --- policy dates ------------------------------------------------------------
+
+@pytest.mark.parametrize("start, end", [("2026-12-19", "2027-12-18"), ("2026-01-01", "2026-12-31"), ("2027-03-01", "2028-02-29"),
+                                        ("2028-02-29", "2029-02-28")])
+def test_a_policy_runs_one_year(start, end):
+    assert policies.end_of_term(date.fromisoformat(start)) == date.fromisoformat(end)
+
+
+@pytest.mark.parametrize("day, status", [("2026-05-31", "upcoming"), ("2026-06-01", "active"), ("2027-05-31", "active"),
+                                         ("2027-06-01", "expired")])
+def test_policy_status_follows_from_the_dates(day, status):
+    for stored in ("active", "expired"):  # what the table says does not matter ...
+        policy = {"status": stored, "start_date": date(2026, 6, 1), "end_date": date(2027, 5, 31)}
+        assert policies.status_on(policy, date.fromisoformat(day)) == status
+    assert policies.status_on({**policy, "status": "cancelled"}, date.fromisoformat(day)) == "cancelled"  # ... except this
+
+
+def test_policy_entered_on_or_after_the_accident():
+    entered = datetime(2026, 12, 18, 20, 0, tzinfo=timezone.utc)  # already 19 December in India
+    policy = {"created_at": entered, "dates_changed_at": None}
+    assert policies.entered_after(policy, date(2026, 12, 20)) is None
+    assert policies.entered_after(policy, date(2026, 12, 19)) == date(2026, 12, 19)
+    policy = {"created_at": datetime(2026, 6, 1, tzinfo=timezone.utc), "dates_changed_at": entered}  # corrected later
+    assert policies.entered_after(policy, date(2026, 12, 10)) == date(2026, 12, 19)
 
 
 # --- payment amount ----------------------------------------------------------

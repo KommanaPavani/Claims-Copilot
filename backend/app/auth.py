@@ -4,6 +4,8 @@ Login and role-based access.
 Passwords are bcrypt hashes made by PostgreSQL's pgcrypto (same as the demo users in db/init.sql),
 so checking one is a single SQL query and no password ever leaves the database.
 A JWT carries the user id and role; every API route and every MCP tool checks it.
+Accounts are created by an admin only. The first password is a temporary one: until the person has chosen their own,
+the login opens nothing but the page for that.
 """
 
 from __future__ import annotations
@@ -34,18 +36,21 @@ class User:
     full_name: str
     approval_limit: float | None = None
     tenant_id: int | None = None      # the insurer this person belongs to (None = the workflow)
+    must_change_password: bool = False  # still has the password an admin typed in
 
     @property
     def is_system(self) -> bool:
         return self.role == SYSTEM_ROLE
 
 
-_COLUMNS = "id, role, email, full_name, approval_limit, tenant_id"
+_COLUMNS = "id, role, email, full_name, approval_limit, tenant_id, must_change_password, password_changed_at"
+CHOOSE_PASSWORD = "Please choose your own password first"
 
 
 def _user(row: dict) -> User:
     return User(row["id"], row["role"], row["email"], row["full_name"],
-                float(row["approval_limit"]) if row["approval_limit"] is not None else None, row["tenant_id"])
+                float(row["approval_limit"]) if row["approval_limit"] is not None else None, row["tenant_id"],
+                row["must_change_password"])
 
 
 def create_token(user: User, minutes: int | None = None) -> str:
@@ -54,6 +59,7 @@ def create_token(user: User, minutes: int | None = None) -> str:
         "role": user.role,
         "email": user.email,
         "name": user.full_name,
+        "iat": datetime.now(timezone.utc),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=minutes or settings.jwt_expire_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret or "dev-only-secret", algorithm="HS256")
@@ -95,6 +101,8 @@ def user_from_token(token: str, conn: psycopg.Connection | None = None) -> User:
             row = load(c)
     if not row:
         raise AuthError("User not found or deactivated")
+    if row["password_changed_at"] and claims.get("iat", 0) < int(row["password_changed_at"].timestamp()):
+        raise AuthError("The password was changed, please log in again")
     return _user(row)
 
 
@@ -111,6 +119,8 @@ def authenticate(conn: psycopg.Connection, email: str, password: str) -> User | 
 def require_token_role(token: str, *roles: str) -> User:
     """Used by MCP tools: the token must belong to one of `roles` (the workflow's system role always passes)."""
     user = user_from_token(token)
+    if user.must_change_password:
+        raise PermissionError(CHOOSE_PASSWORD)
     if not user.is_system and user.role not in roles:
         raise PermissionError(f"Role '{user.role}' may not use this tool")
     return user
@@ -118,8 +128,9 @@ def require_token_role(token: str, *roles: str) -> User:
 
 # --- FastAPI dependencies ---------------------------------------------------
 
-def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
-                 conn: psycopg.Connection = Depends(get_db)) -> User:
+def signed_in(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+              conn: psycopg.Connection = Depends(get_db)) -> User:
+    """Who is logged in, also someone who still has to choose a password. Every other route needs current_user."""
     if creds is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not logged in")
     try:
@@ -129,6 +140,12 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     if user.is_system:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "System tokens cannot call the API")
     scope(conn, user)  # from here PostgreSQL only shows this person's insurer (and a customer's own claims)
+    return user
+
+
+def current_user(user: User = Depends(signed_in)) -> User:
+    if user.must_change_password:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, CHOOSE_PASSWORD)
     return user
 
 
