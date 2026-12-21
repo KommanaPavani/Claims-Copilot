@@ -3,6 +3,7 @@ import { useAuth } from './auth'
 import { useApi } from './components'
 import { ROLE_HOME } from './format'
 import Login from './pages/Login'
+import ChoosePassword from './pages/ChoosePassword'
 import Notifications from './pages/Notifications'
 import MyClaims from './pages/customer/MyClaims'
 import NewClaim from './pages/customer/NewClaim'
@@ -61,6 +62,7 @@ function Layout() {
 function RequireRole({ roles, children }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/login" replace />
+  if (user.must_change_password) return <Navigate to="/password" replace />
   if (roles && !roles.includes(user.role)) return <Navigate to={ROLE_HOME[user.role]} replace />
   return children
 }
@@ -71,6 +73,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to={ROLE_HOME[user.role]} replace /> : <Login />} />
+      <Route path="/password" element={user?.must_change_password ? <ChoosePassword /> : <Navigate to={user ? ROLE_HOME[user.role] : '/login'} replace />} />
       <Route element={only(null, <Layout />)}>
         <Route path="/claims" element={only(['customer'], <MyClaims />)} />
         <Route path="/claims/new" element={only(['customer'], <NewClaim />)} />
