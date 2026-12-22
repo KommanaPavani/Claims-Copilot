@@ -1,0 +1,35 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Uploaded files and generated data
+uploads/
+data/generated/
+data/fraud/
+
+# Models (too big for Git; use Hugging Face Hub)
+models/
+*.gguf
+*.joblib
+*.safetensors
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test output
+frontend/test-results/
+frontend/playwright-report/
+backend/.pytest_cache/
